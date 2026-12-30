@@ -1,0 +1,85 @@
+name: Build luci-theme-design (ipk only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout build repo
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gawk git unzip zstd file wget rsync python3 \
+            python3-pyelftools libncurses-dev libssl-dev xsltproc patch \
+            pkgconf bzip2 xz-utils libelf-dev
+
+      - name: Download ImmortalWrt SDK (24.10, mediatek/filogic)
+        run: |
+          mkdir -p sdk
+          curl -fL --retry 3 --retry-delay 5 -o sdk.tar.zst \
+            "https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/targets/mediatek/filogic/immortalwrt-sdk-24.10-SNAPSHOT-mediatek-filogic_gcc-13.3.0_musl.Linux-x86_64.tar.zst"
+          tar --zstd -xf sdk.tar.zst -C sdk --strip-components=1
+          rm -f sdk.tar.zst
+          ls sdk | head -30
+
+      - name: Update feeds and add theme source (js branch)
+        run: |
+          cd sdk
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          git clone --depth 1 --single-branch -b js \
+            https://github.com/0x676e67/luci-theme-design.git package/luci-theme-design
+          echo "THEME_COMMIT=$(git -C package/luci-theme-design log -1 --format='%H | %ci | %s')" | tee -a "$GITHUB_ENV"
+
+      - name: Configure
+        run: |
+          cd sdk
+          if [ -f .config ]; then
+            echo "CONFIG_PACKAGE_luci-theme-design=y" >> .config
+          else
+            printf 'CONFIG_TARGET_mediatek=y\nCONFIG_TARGET_mediatek_filogic=y\nCONFIG_PACKAGE_luci-theme-design=y\n' > .config
+          fi
+          make defconfig
+          echo "=== config check ==="
+          grep -E "CONFIG_TARGET_mediatek|CONFIG_PACKAGE_luci-theme-design|CONFIG_PACKAGE_luci-base=" .config
+
+      - name: Compile luci-theme-design
+        run: |
+          cd sdk
+          set -o pipefail
+          make package/luci-theme-design/compile V=s -j"$(nproc)" 2>&1 | tee ../build.log
+
+      - name: Collect ipk
+        run: |
+          mkdir -p output
+          find sdk/bin -name "luci-theme-design*.ipk" -exec cp -v {} output/ \;
+          echo "$THEME_COMMIT" > output/theme-commit.txt
+          cp build.log output/build.log
+          ls -lh output/
+          (cd output && sha256sum *.ipk > sha256sums.txt)
+
+      - name: Upload ipk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-theme-design-ipk-${{ github.run_number }}
+          path: output/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: theme-build-log-${{ github.run_number }}
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7

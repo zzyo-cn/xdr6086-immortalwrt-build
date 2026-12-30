@@ -28,6 +28,16 @@
 - `immortalwrt-mediatek-filogic-tplink_tl-xdr6086-bl31-uboot.fip`
 - `sha256sums`、`profiles.json`、`build.config` 等
 
+## 单独编译 luci-theme-design（JS 版）
+
+`.github/workflows/build-theme.yml` 只编译主题 ipk，不打进固件：
+
+- 下载 ImmortalWrt 24.10 SDK（mediatek/filogic）
+- 拉取 `0x676e67/luci-theme-design` 的 `js` 分支到 `package/luci-theme-design`
+- 只编译 `luci-theme-design` 一个包，上传 `luci-theme-design_*.ipk`
+
+刷好固件后上传 ipk 到路由器 `/tmp`，`opkg install /tmp/luci-theme-design_*.ipk` 即可安装。
+
 ## 刷机提示
 
 XDR6086 原厂固件需先刷入 U-Boot（`bl31-uboot.fip` + `preloader.bin`，通过原厂 Web 升级漏洞或 TTL 刷入），
