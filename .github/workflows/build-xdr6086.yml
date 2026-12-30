@@ -60,6 +60,13 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Add luci-theme-design (JS branch)
+        run: |
+          git clone --depth 1 --single-branch -b js \
+            https://github.com/0x676e67/luci-theme-design.git openwrt/package/luci-theme-design
+          cd openwrt/package/luci-theme-design
+          echo "THEME_COMMIT=$(git log -1 --format='%H | %ci | %s')" | tee -a "$GITHUB_ENV"
+
       - name: Load build configuration
         run: |
           cp .config openwrt/.config
@@ -88,6 +95,7 @@ jobs:
           cp openwrt/bin/targets/mediatek/filogic/* output/ 2>/dev/null || true
           cp build.config output/build.config 2>/dev/null || true
           echo "$SOURCE_COMMIT" > output/source-commit.txt
+          echo "$THEME_COMMIT" > output/theme-commit.txt
           ls -lh output/
           (cd output && sha256sum * > sha256sums.txt) || true
 
